@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>登入</title>
-  <li><a href="login.html">登入</a></li>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,6 +13,7 @@
       <li><a href="student.html">學生管理</a></li>
       <li><a href="leave.html">請假狀況</a></li>
       <li><a href="attend.html">點名統計</a></li>
+      <li><a href="login.html" class="active" aria-current="page">登入</a></li>
     </ul>
   </nav>
 
@@ -41,37 +41,49 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0/dist/umd/supabase.min.js"></script>
   <script>
-    // 到 Supabase 專案的 Project Settings → API 複製這兩個值
-    const SUPABASE_URL = '貼上你的 Project URL';
-    const SUPABASE_ANON_KEY = '貼上你的 anon public key';
-    
     const SUPABASE_URL = 'https://zoofbszlzicacihflncw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable__pvkcnKQJrwuy-NSQwmN-A_3D7b5X4A';
-    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const form = document.getElementById('login-form');
     const message = document.getElementById('message');
     const submitBtn = document.getElementById('submit-btn');
 
+    function resetButton() {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '登入';
+    }
+
+    // 先綁定送出事件,確保任何錯誤都會顯示訊息,而不是整頁重新載入
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       message.textContent = '';
+
+      if (typeof supabase === 'undefined') {
+        message.textContent = '無法載入登入元件,請檢查網路後重新整理頁面。';
+        return;
+      }
+
       submitBtn.disabled = true;
       submitBtn.textContent = '登入中…';
 
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
 
-      const { error } = await client.auth.signInWithPassword({ email, password });
+      try {
+        const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const { error } = await client.auth.signInWithPassword({ email, password });
 
-      if (error) {
-        message.textContent = '登入失敗,請確認電子郵件與密碼是否正確。';
-        submitBtn.disabled = false;
-        submitBtn.textContent = '登入';
-        return;
+        if (error) {
+          message.textContent = '登入失敗,請確認電子郵件與密碼是否正確。(' + error.message + ')';
+          resetButton();
+          return;
+        }
+
+        window.location.href = 'index.html';
+      } catch (err) {
+        message.textContent = '發生錯誤:' + err.message;
+        resetButton();
       }
-
-      window.location.href = 'index.html';
     });
   </script>
 </body>
