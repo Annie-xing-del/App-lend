@@ -29,36 +29,39 @@
       <h2 class="section-title">申請請假</h2>
       <form id="leave-form" class="leave-form">
         <div class="field">
-          <label for="leave-type">假別</label>
-          <select id="leave-type" required>
-            <option value="">請選擇</option>
-            <option value="病假">病假</option>
-            <option value="喪假">喪假</option>
-            <option value="事假">事假</option>
-            <option value="產假">產假</option>
-            <option value="生理假">生理假</option>
-          </select>
+          <span class="field-label">假別(請勾選一項)</span>
+          <div id="type-options" class="option-list"></div>
         </div>
 
         <div class="field">
-          <label for="start-date">開始日期</label>
-          <input type="date" id="start-date" required>
-        </div>
-
-        <div class="field">
-          <label for="end-date">結束日期</label>
-          <input type="date" id="end-date" required>
-        </div>
-
-        <div class="field">
-          <label for="reason">事由(選填)</label>
-          <textarea id="reason" maxlength="200"></textarea>
+          <label for="reason">說明理由</label>
+          <textarea id="reason" maxlength="200" required></textarea>
           <span class="hint">請勿填寫詳細病情或個人隱私。</span>
+        </div>
+
+        <div class="field">
+          <label for="leave-date">日期</label>
+          <input type="date" id="leave-date" required>
+        </div>
+
+        <div class="field">
+          <label for="leave-time">時間</label>
+          <input type="time" id="leave-time" required>
+        </div>
+
+        <div class="field">
+          <label for="course">課程</label>
+          <select id="course" required>
+            <option value="">請選擇</option>
+            <option value="國文">國文</option>
+            <option value="數學">數學</option>
+            <option value="英文">英文</option>
+          </select>
         </div>
 
         <p id="form-message" class="form-message" role="alert"></p>
 
-        <button type="submit" id="submit-btn" class="btn">送出申請</button>
+        <button type="submit" id="submit-btn" class="btn">送出</button>
       </form>
     </section>
 
@@ -81,15 +84,19 @@
     const formSection = document.getElementById('form-section');
     const listSection = document.getElementById('list-section');
     const form = document.getElementById('leave-form');
+    const typeOptionsEl = document.getElementById('type-options');
     const formMessage = document.getElementById('form-message');
     const submitBtn = document.getElementById('submit-btn');
     const listEl = document.getElementById('leave-list');
 
+    // 假別順序:病假、喪假、事假、產假、生理假(生理假限定女性)
+    const TYPES = ['病假', '喪假', '事假', '產假', '生理假'];
     const BADGE_CLASS = { '待審核': 'pending', '核准': 'approved', '駁回': 'rejected' };
 
-    let currentUser = null;
     let isAdmin = false;
     let myStudentId = null;
+    let myGender = null;
+    let selectedType = null;
 
     function el(tag, className, text) {
       const node = document.createElement(tag);
@@ -98,12 +105,44 @@
       return node;
     }
 
+    // 假別用勾選的方式,一次只能勾一項
+    function buildTypeOptions() {
+      selectedType = null;
+      typeOptionsEl.replaceChildren(...TYPES.map((type) => {
+        const restricted = type === '生理假' && myGender !== '女';
+        const row = el('label', 'option-row' + (restricted ? ' closed' : ''));
+
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.disabled = restricted;
+        box.addEventListener('change', () => {
+          typeOptionsEl.querySelectorAll('.option-row').forEach((r) => r.classList.remove('open'));
+          typeOptionsEl.querySelectorAll('input').forEach((other) => {
+            if (other !== box) other.checked = false;
+          });
+          if (box.checked) {
+            selectedType = type;
+            row.classList.add('open');
+          } else {
+            selectedType = null;
+          }
+        });
+
+        const text = el('span', 'option-text');
+        text.appendChild(el('span', 'option-title', type));
+
+        row.appendChild(box);
+        row.appendChild(text);
+        if (type === '生理假') row.appendChild(el('span', 'option-tag', '限女性'));
+        return row;
+      }));
+    }
+
     function renderCard(item) {
       const card = el('div', 'leave-card');
 
-      const range = item.start_date === item.end_date
-        ? item.start_date
-        : item.start_date + ' ~ ' + item.end_date;
+      const when = item.leave_date + ' ' + String(item.leave_time).slice(0, 5);
+      const detail = when + '|' + item.course;
 
       const top = el('div', 'leave-top');
       const title = isAdmin && item.students
@@ -113,11 +152,10 @@
       top.appendChild(el('span', 'badge ' + (BADGE_CLASS[item.status] || ''), item.status));
       card.appendChild(top);
 
-      const meta = isAdmin ? item.leave_type + '|' + range : range;
-      card.appendChild(el('div', 'leave-meta', meta));
+      card.appendChild(el('div', 'leave-meta', isAdmin ? item.leave_type + '|' + detail : detail));
 
       if (item.reason) {
-        card.appendChild(el('div', 'leave-reason', '事由:' + item.reason));
+        card.appendChild(el('div', 'leave-reason', '理由:' + item.reason));
       }
 
       if (isAdmin && item.status === '待審核') {
@@ -144,7 +182,7 @@
 
       const { data, error } = await client
         .from('leaves')
-        .select('id, leave_type, start_date, end_date, reason, status, students(student_no, name)')
+        .select('id, leave_type, reason, leave_date, leave_time, course, status, students(student_no, name)')
         .order('created_at', { ascending: false });
 
       if (error) {
@@ -160,19 +198,15 @@
       listEl.replaceChildren(...data.map(renderCard));
     }
 
+    // 核准時,資料庫會同步把該堂課的點名記為「請假」
     async function review(id, status) {
-      const { error } = await client
-        .from('leaves')
-        .update({
-          status: status,
-          reviewed_by: currentUser.id,
-          reviewed_at: new Date().toISOString()
-        })
-        .eq('id', id)
-        .eq('status', '待審核');
+      const { error } = await client.rpc('review_leave', {
+        p_leave_id: id,
+        p_status: status
+      });
 
       if (error) {
-        alert('操作失敗,請稍後再試。');
+        alert('操作失敗:' + error.message);
         return;
       }
       loadLeaves();
@@ -183,38 +217,54 @@
       formMessage.className = 'form-message';
       formMessage.textContent = '';
 
-      const leaveType = document.getElementById('leave-type').value;
-      const startDate = document.getElementById('start-date').value;
-      const endDate = document.getElementById('end-date').value;
-      const reason = document.getElementById('reason').value.trim();
-
-      if (endDate < startDate) {
-        formMessage.textContent = '結束日期不能早於開始日期。';
+      if (!selectedType) {
+        formMessage.textContent = '請先勾選假別。';
         return;
       }
+
+      const reason = document.getElementById('reason').value.trim();
+      const leaveDate = document.getElementById('leave-date').value;
+      const leaveTime = document.getElementById('leave-time').value;
+      const course = document.getElementById('course').value;
+
+      if (!reason) {
+        formMessage.textContent = '請填寫說明理由。';
+        return;
+      }
+
+      const ok = window.confirm(
+        '是否確定送出請假申請?\n' +
+        '假別:' + selectedType + '\n' +
+        '日期時間:' + leaveDate + ' ' + leaveTime + '\n' +
+        '課程:' + course + '\n' +
+        '按「確定」後即儲存。'
+      );
+      if (!ok) return;
 
       submitBtn.disabled = true;
       submitBtn.textContent = '送出中…';
 
       const { error } = await client.from('leaves').insert({
         student_id: myStudentId,
-        leave_type: leaveType,
-        start_date: startDate,
-        end_date: endDate,
-        reason: reason || null
+        leave_type: selectedType,
+        reason: reason,
+        leave_date: leaveDate,
+        leave_time: leaveTime,
+        course: course
       });
 
       submitBtn.disabled = false;
-      submitBtn.textContent = '送出申請';
+      submitBtn.textContent = '送出';
 
       if (error) {
-        formMessage.textContent = '送出失敗,請稍後再試。';
+        formMessage.textContent = '送出失敗,請確認內容是否符合規定(生理假限女性)。';
         return;
       }
 
       form.reset();
+      buildTypeOptions();
       formMessage.className = 'form-message success';
-      formMessage.textContent = '已送出,等待審核。';
+      formMessage.textContent = '儲存成功,已送出,等待審核。';
       loadLeaves();
     });
 
@@ -224,19 +274,20 @@
         loginNotice.hidden = false;
         return;
       }
-      currentUser = session.user;
 
       const { data: adminFlag } = await client.rpc('is_admin');
       isAdmin = adminFlag === true;
 
       const { data: me } = await client
         .from('students')
-        .select('id')
-        .eq('user_id', currentUser.id)
+        .select('id, gender')
+        .eq('user_id', session.user.id)
         .maybeSingle();
 
       if (me) {
         myStudentId = me.id;
+        myGender = me.gender;
+        buildTypeOptions();
         formSection.hidden = false;
       }
 
