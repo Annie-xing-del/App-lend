@@ -463,7 +463,7 @@
           el('span', 'badge ' + (BADGE[myRecord] || ''), STATUS_LABEL[myRecord] || myRecord)
         );
         myStatusEl.className = 'roll-status closed';
-        myStatusEl.textContent = '你已完成本次點名';
+        myStatusEl.textContent = myRecord === '請假' ? '你已請假,不需要點名' : '你已完成本次點名';
       } else {
         myResult.hidden = true;
       }
