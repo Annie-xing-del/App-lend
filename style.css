@@ -400,6 +400,83 @@ a.subject:hover {
   border-radius: 12px;
   font-weight: 600;
 }
+
+.roll-timer {
+  display: block;
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.roll-phase {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.option-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.option-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 10px;
+}
+
+.option-row.open {
+  background: #f3f7ff;
+  border-color: #2563eb;
+}
+
+.option-row.closed,
+.option-row.upcoming {
+  background: #fafafa;
+  color: #999;
+}
+
+.option-row input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.option-text {
+  flex: 1;
+}
+
+.option-title {
+  display: block;
+  font-weight: 600;
+}
+
+.option-desc {
+  display: block;
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.option-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  color: #666;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.option-row.open .option-tag {
+  background: #e8f0fe;
+  color: #1d4ed8;
+}
+
 @media (max-width: 380px) {
   .nav-list a {
     font-size: 0.85rem;
