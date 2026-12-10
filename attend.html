@@ -63,8 +63,11 @@
       </div>
 
       <div id="roll-panel" hidden>
-        <h2 class="section-title">點名名單</h2>
+        <h2 class="section-title">點名進行中</h2>
         <p id="admin-status" class="roll-status"></p>
+        <div id="admin-phases" class="option-list"></div>
+
+        <h2 class="section-title">學生點名狀況</h2>
         <div id="student-list" class="student-list"></div>
       </div>
     </section>
@@ -75,7 +78,7 @@
       <p id="my-status" class="roll-status closed">載入中…</p>
 
       <form id="my-form" class="leave-form" hidden>
-        <div id="my-options" class="check-group"></div>
+        <div id="my-options" class="option-list"></div>
         <p id="my-message" class="form-message" role="alert"></p>
         <button type="submit" id="save-btn" class="btn">儲存</button>
       </form>
@@ -113,6 +116,7 @@
     const startMsg = document.getElementById('start-message');
     const rollPanel = document.getElementById('roll-panel');
     const adminStatusEl = document.getElementById('admin-status');
+    const adminPhasesEl = document.getElementById('admin-phases');
     const studentListEl = document.getElementById('student-list');
     const studentSection = document.getElementById('student-section');
     const myStatusEl = document.getElementById('my-status');
@@ -125,24 +129,27 @@
     const myListEl = document.getElementById('my-list');
 
     // 各階段(依「開始點名」後經過的分鐘數)
+    const TOTAL_MIN = 20;
     const PHASE_END = { present: 5, late: 15, truant: 20 };
+    const PHASE_ORDER = { present: 0, late: 1, truant: 2, closed: 3 };
     const ADMIN_TEXT = {
-      present: '點名進行中:學生現在可勾選「已出席」',
-      late: '點名進行中:學生現在可勾選「遲到」',
-      truant: '點名進行中:學生現在可勾選「曠課」',
+      present: '學生現在可勾選「已出席」',
+      late: '學生現在可勾選「遲到」',
+      truant: '學生現在可勾選「曠課」',
       closed: '點名已結束,未點名的學生已記為缺席'
     };
     const STUDENT_TEXT = {
-      present: '點名進行中:現在可勾選「已出席」',
-      late: '點名進行中:現在可勾選「遲到」',
-      truant: '點名進行中:現在可勾選「曠課」',
+      present: '現在可勾選「已出席」',
+      late: '現在可勾選「遲到」',
+      truant: '現在可勾選「曠課」',
       closed: '點名已結束'
     };
     const OPTIONS = [
-      { status: '出席', label: '已出席', phase: 'present' },
-      { status: '遲到', label: '遲到', phase: 'late' },
-      { status: '曠課', label: '曠課', phase: 'truant' }
+      { status: '出席', label: '已出席', phase: 'present', desc: '上課後 5 分鐘內' },
+      { status: '遲到', label: '遲到', phase: 'late', desc: '5 分鐘後到 15 分鐘內' },
+      { status: '曠課', label: '曠課', phase: 'truant', desc: '15 分鐘後到 20 分鐘內' }
     ];
+    const STATE_TEXT = { open: '開放中', closed: '已關閉', upcoming: '尚未開放' };
     const BADGE = { '出席': 'approved', '遲到': 'pending', '曠課': 'rejected', '缺席': 'rejected', '請假': 'leave' };
     const STATUS_LABEL = { '出席': '已出席' };
 
@@ -228,6 +235,74 @@
       return error;
     }
 
+    // 顯示 20 分鐘總倒數與目前階段
+    function setStatus(target, phase, minutes, texts) {
+      if (phase === 'closed') {
+        target.className = 'roll-status closed';
+        target.replaceChildren(el('span', 'roll-phase', texts.closed));
+        return;
+      }
+      target.className = 'roll-status';
+      target.replaceChildren(
+        el('span', 'roll-timer', '點名倒數 ' + fmt((TOTAL_MIN - minutes) * 60)),
+        el('span', 'roll-phase', texts[phase] + '(本階段剩 ' + fmt((PHASE_END[phase] - minutes) * 60) + ')')
+      );
+    }
+
+    function optionState(optPhase, phase) {
+      if (PHASE_ORDER[optPhase] === PHASE_ORDER[phase]) return 'open';
+      return PHASE_ORDER[optPhase] < PHASE_ORDER[phase] ? 'closed' : 'upcoming';
+    }
+
+    // 把點名規則做成一列一列的選項;interactive 為 true 時(學生)有勾選框
+    function buildOptionRows(phase, interactive) {
+      const rows = OPTIONS.map((opt) => {
+        const state = optionState(opt.phase, phase);
+        const row = el(interactive ? 'label' : 'div', 'option-row ' + state);
+
+        if (interactive) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.disabled = state !== 'open';
+          box.addEventListener('change', () => {
+            if (box.checked) {
+              selected = opt.status;
+              myOptions.querySelectorAll('input').forEach((other) => {
+                if (other !== box) other.checked = false;
+              });
+            } else {
+              selected = null;
+            }
+          });
+          row.appendChild(box);
+        }
+
+        const text = el('span', 'option-text');
+        text.appendChild(el('span', 'option-title', opt.label));
+        text.appendChild(el('span', 'option-desc', opt.desc));
+        row.appendChild(text);
+        row.appendChild(el('span', 'option-tag', STATE_TEXT[state]));
+        return row;
+      });
+
+      // 缺席:不能勾選,時間到自動記錄
+      const absent = el('div', 'option-row ' + (phase === 'closed' ? 'open' : 'upcoming'));
+      if (interactive) {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.disabled = true;
+        absent.appendChild(box);
+      }
+      const absentText = el('span', 'option-text');
+      absentText.appendChild(el('span', 'option-title', '缺席'));
+      absentText.appendChild(el('span', 'option-desc', '上課 20 分鐘後,尚未點名者自動記錄,不能勾選'));
+      absent.appendChild(absentText);
+      absent.appendChild(el('span', 'option-tag', phase === 'closed' ? '已生效' : '20 分鐘後'));
+      rows.push(absent);
+
+      return rows;
+    }
+
     /* ===================== 老師 ===================== */
 
     function renderRows() {
@@ -263,9 +338,14 @@
       const minutes = elapsedMin();
       const phase = getPhase(minutes);
 
+      if (phase !== lastPhase) {
+        lastPhase = phase;
+        adminPhasesEl.replaceChildren(...buildOptionRows(phase, false));
+      }
+
+      setStatus(adminStatusEl, phase, minutes, ADMIN_TEXT);
+
       if (phase === 'closed') {
-        adminStatusEl.className = 'roll-status closed';
-        adminStatusEl.textContent = ADMIN_TEXT.closed;
         if (!finalizing) {
           finalizing = true;
           stopTimer();
@@ -276,9 +356,6 @@
         }
         return;
       }
-
-      adminStatusEl.className = 'roll-status';
-      adminStatusEl.textContent = ADMIN_TEXT[phase] + '(本階段剩 ' + fmt((PHASE_END[phase] - minutes) * 60) + ')';
 
       // 每 5 秒更新一次名單
       tickCount++;
@@ -307,6 +384,7 @@
       renderRows();
       rollPanel.hidden = false;
       finalizing = false;
+      lastPhase = null;
       tickCount = 0;
       startTimer(tickAdmin);
     }
@@ -372,37 +450,16 @@
     function renderOptions(phase) {
       selected = null;
       myMessage.textContent = '';
-      myOptions.replaceChildren(...OPTIONS.map((opt) => {
-        const label = el('label');
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.disabled = opt.phase !== phase;
-        if (box.disabled) label.className = 'disabled';
-
-        box.addEventListener('change', () => {
-          if (box.checked) {
-            selected = opt.status;
-            myOptions.querySelectorAll('input').forEach((other) => {
-              if (other !== box) other.checked = false;
-            });
-          } else {
-            selected = null;
-          }
-        });
-
-        label.appendChild(box);
-        label.appendChild(document.createTextNode(opt.label));
-        return label;
-      }));
+      myOptions.replaceChildren(...buildOptionRows(phase, true));
       myForm.hidden = phase === 'closed';
     }
 
-    function renderMine() {
+    function renderMine(justSaved) {
       if (myRecord) {
         myForm.hidden = true;
         myResult.hidden = false;
         myResult.replaceChildren(
-          el('span', null, '你的點名結果:'),
+          el('span', null, (justSaved ? '儲存成功!' : '') + '你的點名結果:'),
           el('span', 'badge ' + (BADGE[myRecord] || ''), STATUS_LABEL[myRecord] || myRecord)
         );
         myStatusEl.className = 'roll-status closed';
@@ -432,22 +489,16 @@
         renderOptions(phase);
       }
 
-      if (phase === 'closed') {
-        myStatusEl.className = 'roll-status closed';
-        myStatusEl.textContent = STUDENT_TEXT.closed;
-        if (!finalizing) {
-          finalizing = true;
-          stopTimer();
-          await finalize();
-          await loadMyRecord();
-          renderMine();
-          loadMyRecords();
-        }
-        return;
-      }
+      setStatus(myStatusEl, phase, minutes, STUDENT_TEXT);
 
-      myStatusEl.className = 'roll-status';
-      myStatusEl.textContent = STUDENT_TEXT[phase] + '(本階段剩 ' + fmt((PHASE_END[phase] - minutes) * 60) + ')';
+      if (phase === 'closed' && !finalizing) {
+        finalizing = true;
+        stopTimer();
+        await finalize();
+        await loadMyRecord();
+        renderMine(false);
+        loadMyRecords();
+      }
     }
 
     async function refreshRollCall() {
@@ -469,7 +520,7 @@
       await loadMyRecord();
 
       if (myRecord) {
-        renderMine();
+        renderMine(false);
         return;
       }
       startTimer(tickStudent);
@@ -483,6 +534,10 @@
         myMessage.textContent = '請先勾選一個項目。';
         return;
       }
+
+      const opt = OPTIONS.find((o) => o.status === selected);
+      const ok = window.confirm('確定是否儲存為「' + opt.label + '」?\n按「確定」後即儲存成功,無法再修改。');
+      if (!ok) return;
 
       saveBtn.disabled = true;
       const { error } = await client.rpc('mark_my_attendance', {
@@ -498,7 +553,7 @@
 
       stopTimer();
       await loadMyRecord();
-      renderMine();
+      renderMine(true);
       loadMyRecords();
     });
 
