@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>學生管理</title>
-  <li><a href="login.html">登入</a></li>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,10 +21,125 @@
     <header class="header">
       <h1 class="title">學生管理</h1>
     </header>
+
+    <p id="login-notice" class="notice" hidden>請先<a href="login.html">登入</a>才能查看學生資料。</p>
+    <p id="no-student-notice" class="notice" hidden>這個帳號尚未綁定學生資料,請聯絡管理者。</p>
+
+    <!-- 學生:只看得到自己的資料 -->
+    <section id="my-section" hidden>
+      <h2 class="section-title">我的資料</h2>
+      <div id="my-card" class="info-card"></div>
+    </section>
+
+    <!-- 老師:看全部學生 -->
+    <section id="admin-section" hidden>
+      <h2 class="section-title">全部學生</h2>
+      <div id="student-list" class="student-list"></div>
+    </section>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0/dist/umd/supabase.min.js"></script>
   <script>
-    // 之後的 JavaScript 寫在這裡
+    // 與 login.html 使用相同的兩個值
+    const SUPABASE_URL = 'https://zoofbszlzicacihflncw.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable__pvkcnKQJrwuy-NSQwmN-A_3D7b5X4A';
+
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const loginNotice = document.getElementById('login-notice');
+    const noStudentNotice = document.getElementById('no-student-notice');
+    const mySection = document.getElementById('my-section');
+    const myCard = document.getElementById('my-card');
+    const adminSection = document.getElementById('admin-section');
+    const listEl = document.getElementById('student-list');
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    function infoRow(label, value) {
+      const row = el('div', 'info-row');
+      row.appendChild(el('span', 'info-label', label));
+      row.appendChild(el('span', 'info-value', value));
+      return row;
+    }
+
+    async function loadAllStudents() {
+      listEl.replaceChildren(el('p', 'empty', '載入中…'));
+
+      const { data, error } = await client
+        .from('students')
+        .select('student_no, name, gender, is_active, classes(name)')
+        .order('student_no');
+
+      if (error) {
+        listEl.replaceChildren(el('p', 'empty', '讀取失敗,請稍後再試。'));
+        return;
+      }
+      if (!data.length) {
+        listEl.replaceChildren(el('p', 'empty', '目前沒有學生資料。'));
+        return;
+      }
+
+      listEl.replaceChildren(...data.map((s) => {
+        const row = el('div', 'student-row');
+        row.appendChild(el('span', 'student-name', s.name + '(' + s.student_no + ')'));
+
+        const parts = [
+          s.classes ? s.classes.name : '未分班',
+          s.gender || '性別未設定'
+        ];
+        if (!s.is_active) parts.push('已停用');
+        row.appendChild(el('span', 'muted', parts.join('|')));
+        return row;
+      }));
+    }
+
+    async function init() {
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) {
+        loginNotice.hidden = false;
+        return;
+      }
+
+      const { data: adminFlag } = await client.rpc('is_admin');
+      if (adminFlag === true) {
+        adminSection.hidden = false;
+        loadAllStudents();
+        return;
+      }
+
+      const { data: me, error } = await client
+        .from('students')
+        .select('student_no, name, gender, classes(name)')
+        .eq('user_id', session.user.id)
+        .maybeSingle();
+
+      if (error) {
+        mySection.hidden = false;
+        myCard.replaceChildren(el('p', 'empty', '讀取失敗,請確認資料庫已新增「性別」欄位。'));
+        return;
+      }
+
+      if (!me) {
+        noStudentNotice.hidden = false;
+        return;
+      }
+
+      mySection.hidden = false;
+      myCard.replaceChildren(
+        infoRow('學號', me.student_no),
+        infoRow('姓名', me.name),
+        infoRow('班級', me.classes ? me.classes.name : '未分班'),
+        infoRow('帳號', session.user.email),
+        infoRow('性別', me.gender || '尚未設定')
+      );
+    }
+
+    init();
   </script>
 </body>
 </html>
