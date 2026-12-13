@@ -125,6 +125,7 @@
       }
 
       if (!me) {
+        noStudentNotice.textContent = '目前登入的帳號是 ' + session.user.email + ',但這個帳號尚未綁定學生資料,請聯絡管理者。';
         noStudentNotice.hidden = false;
         return;
       }
