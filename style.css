@@ -482,6 +482,35 @@ a.subject:hover {
   font-weight: 600;
 }
 
+.info-card {
+  padding: 4px 20px;
+  background: #fff;
+  border: 1px solid #e2e5ea;
+  border-radius: 12px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #eef0f3;
+}
+
+.info-row:last-child {
+  border-bottom: none;
+}
+
+.info-label {
+  color: #666;
+}
+
+.info-value {
+  font-weight: 600;
+  text-align: right;
+  word-break: break-all;
+}
+
 @media (max-width: 380px) {
   .nav-list a {
     font-size: 0.85rem;
