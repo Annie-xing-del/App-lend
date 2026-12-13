@@ -585,14 +585,17 @@
       }));
     }
 
-    async function studentInit(userId) {
-      const { data } = await client
+    async function studentInit(user) {
+      const { data, error } = await client
         .from('students')
         .select('id, class_id')
-        .eq('user_id', userId)
+        .eq('user_id', user.id)
         .maybeSingle();
 
       if (!data) {
+        noStudentNotice.textContent = error
+          ? '讀取學生資料失敗:' + error.message
+          : '目前登入的帳號是 ' + user.email + ',但這個帳號尚未綁定學生資料,請聯絡管理者。';
         noStudentNotice.hidden = false;
         return;
       }
@@ -634,7 +637,7 @@
         return;
       }
 
-      await studentInit(session.user.id);
+      await studentInit(session.user);
     }
 
     init();
