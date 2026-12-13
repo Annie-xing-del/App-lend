@@ -278,7 +278,7 @@
       const { data: adminFlag } = await client.rpc('is_admin');
       isAdmin = adminFlag === true;
 
-      const { data: me } = await client
+      const { data: me, error: meError } = await client
         .from('students')
         .select('id, gender')
         .eq('user_id', session.user.id)
@@ -292,6 +292,9 @@
       }
 
       if (!isAdmin && !myStudentId) {
+        noStudentNotice.textContent = meError
+          ? '讀取學生資料失敗:' + meError.message
+          : '目前登入的帳號是 ' + session.user.email + ',但這個帳號尚未綁定學生資料,請聯絡管理者。';
         noStudentNotice.hidden = false;
         return;
       }
