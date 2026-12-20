@@ -98,6 +98,14 @@
     const SUPABASE_URL = 'https://zoofbszlzicacihflncw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable__pvkcnKQJrwuy-NSQwmN-A_3D7b5X4A';
 
+    // 如果 Supabase 元件沒載入,直接在畫面上提示,而不是整頁空白
+    if (typeof supabase === 'undefined') {
+      const notice = document.getElementById('no-student-notice');
+      notice.textContent = '無法載入系統元件,請檢查網路後重新整理頁面。';
+      notice.hidden = false;
+      throw new Error('supabase 未載入');
+    }
+
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     // 科目由網址決定,例如 attend.html?subject=國文
@@ -640,7 +648,10 @@
       await studentInit(session.user);
     }
 
-    init();
+    init().catch((err) => {
+      noStudentNotice.textContent = '頁面載入發生錯誤:' + err.message;
+      noStudentNotice.hidden = false;
+    });
   </script>
 </body>
 </html>
